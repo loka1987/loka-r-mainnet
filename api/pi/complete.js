@@ -17,8 +17,29 @@ import { verifyUser } from './approve.js';
 
 const PI_API_BASE = 'https://api.minepi.com/v2';
 
-// Same catalog as index.html. Prices must stay in sync with the frontend.
-const CATALOG = { 1: 5, 2: 3, 3: 8, 4: 10, 5: 6, 6: 4, 7: 1 };
+function storeEnv() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+  return url && key ? { url, key } : null;
+}
+
+// Prices come from the products table, never from the browser.
+async function loadCatalog(ids) {
+  const env = storeEnv();
+  if (!env || !ids.length) return null;
+  const list = ids.map((id) => Number(id)).filter((n) => Number.isFinite(n)).join(',');
+  if (!list) return null;
+  const r = await fetch(`${env.url}/rest/v1/products?select=id,price,seller_uid,seller_name,status&id=in.(${list})`, {
+    headers: { apikey: env.key, Authorization: `Bearer ${env.key}` },
+  });
+  if (!r.ok) return null;
+  const rows = await r.json();
+  const map = {};
+  for (const row of rows || []) {
+    if (row.status === 'active') map[Number(row.id)] = row;
+  }
+  return map;
+}
 
 function serverKey() {
   return (process.env.PI_SECRET_KEY || '').replace(/[^\x20-\x7E]/g, '').trim();
@@ -30,17 +51,54 @@ function bearerToken(req) {
   return match ? match[1].trim() : '';
 }
 
-export function expectedAmount(metadata) {
+export async function expectedAmount(metadata) {
   const items = metadata && Array.isArray(metadata.products) ? metadata.products : null;
   if (!items || !items.length) return null;
+  const catalog = await loadCatalog(items.map((it) => it && it.id));
+  if (!catalog) return null;
   let sum = 0;
   for (const item of items) {
     const id = Number(item && item.id);
     const qty = Number(item && item.qty ? item.qty : 1);
-    if (!CATALOG[id] || !Number.isFinite(qty) || qty < 1) return null;
-    sum += CATALOG[id] * qty;
+    const product = catalog[id];
+    if (!product || !Number.isFinite(qty) || qty < 1) return null;
+    sum += Number(product.price) * qty;
   }
   return Math.round(sum * 100) / 100;
+}
+
+async function recordOrder({ payment, user, items, amount }) {
+  const env = storeEnv();
+  if (!env) return { skipped: true };
+  const catalog = await loadCatalog(items.map((it) => it && it.id));
+  const headers = {
+    apikey: env.key,
+    Authorization: `Bearer ${env.key}`,
+    'Content-Type': 'application/json',
+    Prefer: 'return=minimal,resolution=ignore-duplicates',
+  };
+  const rows = items.map((it) => {
+    const id = Number(it && it.id);
+    const qty = Number(it && it.qty ? it.qty : 1);
+    const product = catalog ? catalog[id] : null;
+    return {
+      payment_id: payment.identifier,
+      txid: (payment.transaction && payment.transaction.txid) || null,
+      buyer_uid: user.uid,
+      buyer_name: user.username || null,
+      product_id: id,
+      seller_uid: product ? product.seller_uid : null,
+      seller_name: product ? product.seller_name : null,
+      quantity: qty,
+      amount: product ? Math.round(Number(product.price) * qty * 100) / 100 : null,
+      total_amount: amount,
+      memo: payment.memo || null,
+      status: 'paid',
+    };
+  });
+  if (!rows.length) return { skipped: true };
+  const r = await fetch(`${env.url}/rest/v1/orders`, { method: 'POST', headers, body: JSON.stringify(rows) });
+  return { ok: r.ok, status: r.status };
 }
 
 async function recordInSupabase({ username, amount, plan, paymentId, txid, status }) {
@@ -96,7 +154,7 @@ async function recordInSupabase({ username, amount, plan, paymentId, txid, statu
 }
 
 export async function grantForPayment(payment, user) {
-  const expected = expectedAmount(payment && payment.metadata);
+  const expected = await expectedAmount(payment && payment.metadata);
   const amount = Number(payment && payment.amount);
   const products = payment && payment.metadata && Array.isArray(payment.metadata.products)
     ? payment.metadata.products
@@ -110,6 +168,8 @@ export async function grantForPayment(payment, user) {
   }
 
   const username = (user && user.username) || (user && user.uid) || null;
+  const items = payment.metadata.products;
+  const order = await recordOrder({ payment, user, items, amount }).catch((e) => ({ skipped: false, detail: e.message }));
   const recording = await recordInSupabase({
     username,
     amount,
@@ -119,7 +179,7 @@ export async function grantForPayment(payment, user) {
     status: 'Success',
   }).catch((e) => ({ skipped: false, ok: false, detail: e.message }));
 
-  return { granted: true, amount, expected, products, username, recording };
+  return { granted: true, amount, expected, products, username, recording, order };
 }
 
 export default async function handler(req, res) {
