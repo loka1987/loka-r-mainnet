@@ -106,10 +106,32 @@ async function loginPi(){
   if(!auth||!auth.user||!auth.accessToken)throw new Error("بيانات تسجيل الدخول غير مكتملة.");
   piUser=auth.user; piAccessToken=auth.accessToken;
   button.textContent="مرحباً "+piUser.username; clearTimeout(timer);
+  trackLogin();
   await load();
  }catch(error){
   console.error("Pi login:",error); button.textContent="تسجيل الدخول بـ Pi"; clearTimeout(timer); button.disabled=false;
  }
+}
+
+
+function trackVisit(){
+ try{
+  let vid=localStorage.getItem("loka_vid");
+  if(!vid){ vid=Date.now().toString(36)+Math.random().toString(36).slice(2,10); localStorage.setItem("loka_vid",vid); }
+  const payload=JSON.stringify({path:location.pathname,visitorId:vid});
+  if(navigator.sendBeacon){
+   navigator.sendBeacon("/api/stats/hit",new Blob([payload],{type:"application/json"}));
+  }else{
+   fetch("/api/stats/hit",{method:"POST",headers:{"Content-Type":"application/json"},body:payload,keepalive:true}).catch(function(){});
+  }
+ }catch(e){}
+}
+
+function trackLogin(){
+ try{
+  if(!piAccessToken)return;
+  fetch("/api/stats/login",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+piAccessToken},body:"{}"}).catch(function(){});
+ }catch(e){}
 }
 
 async function load(){
@@ -219,9 +241,9 @@ function addToCart(){
 }
 
 if(document.readyState==="loading"){
- document.addEventListener("DOMContentLoaded",function(){ initPi().then(function(){ load(); loginPi(); }); });
+ document.addEventListener("DOMContentLoaded",function(){ initPi().then(function(){ trackVisit(); load(); loginPi(); }); });
 }else{
- initPi().then(function(){ load(); loginPi(); });
+ initPi().then(function(){ trackVisit(); load(); loginPi(); });
 }
 </script>
 </body>

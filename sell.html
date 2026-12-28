@@ -69,6 +69,27 @@ footer{text-align:center;padding:28px;color:var(--muted);font-size:13px;border-t
 <script>
 "use strict";
 
+function trackVisit(){
+ try{
+  let vid=localStorage.getItem("loka_vid");
+  if(!vid){ vid=Date.now().toString(36)+Math.random().toString(36).slice(2,10); localStorage.setItem("loka_vid",vid); }
+  const payload=JSON.stringify({path:location.pathname,visitorId:vid});
+  if(navigator.sendBeacon){
+   navigator.sendBeacon("/api/stats/hit",new Blob([payload],{type:"application/json"}));
+  }else{
+   fetch("/api/stats/hit",{method:"POST",headers:{"Content-Type":"application/json"},body:payload,keepalive:true}).catch(function(){});
+  }
+ }catch(e){}
+}
+
+function trackLogin(){
+ try{
+  if(!piAccessToken)return;
+  fetch("/api/stats/login",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+piAccessToken},body:"{}"}).catch(function(){});
+ }catch(e){}
+}
+
+
 const PI_SANDBOX = false;
 const API_CREATE = "/api/products/create";
 
@@ -227,6 +248,8 @@ if (document.readyState === "loading") {
 } else {
   initPi();
 }
+
+trackVisit();
 </script>
 </body>
 </html>
