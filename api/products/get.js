@@ -3,7 +3,7 @@
 // user's own review and whether they have a paid order for this product.
 
 import { verifyUser } from '../pi/approve.js';
-import { LUCK_MESSAGES, isLuckCategory } from '../../lib/luck.js';
+import { isLuckCategory, luckPair, loadLuckMessages } from '../../lib/luck.js';
 
 function bearerToken(req) {
   const raw = req.headers.authorization || req.headers.Authorization || '';
@@ -52,7 +52,7 @@ export default async function handler(req, res) {
 
     let mine = null;
     let canReview = false;
-    let luckMessage = null;
+    let luck = null;
     const token = bearerToken(req);
     if (token) {
       const user = await verifyUser(token);
@@ -74,7 +74,14 @@ export default async function handler(req, res) {
           canReview = Array.isArray(bought) && bought.length > 0;
           if (canReview && isLuckCategory(product.category)) {
             const memo = /^luck:(\d+)$/.exec(String((bought[0] && bought[0].memo) || ''));
-            if (memo) luckMessage = LUCK_MESSAGES[Number(memo[1])] || null;
+            if (memo) {
+              const messages = await loadLuckMessages(
+                { url, key },
+                process.env.SUPABASE_TABLE_PREFIX || ''
+              );
+              const pair = luckPair(Number(memo[1]), messages);
+              if (pair) luck = { index: Number(memo[1]), ar: pair.ar, en: pair.en };
+            }
           }
         }
       }
@@ -92,7 +99,7 @@ export default async function handler(req, res) {
       })),
       mine,
       canReview,
-      luckMessage,
+      luck,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
