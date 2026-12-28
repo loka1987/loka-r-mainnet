@@ -12,13 +12,13 @@ function bearerToken(req) {
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
+    return res.status(405).json({ code: 'method_not_allowed' });
   }
 
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
   if (!url || !key) {
-    return res.status(503).json({ error: 'store_not_configured' });
+    return res.status(503).json({ code: 'store_not_configured' });
   }
 
   const headers = { apikey: key, Authorization: `Bearer ${key}` };
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
       { headers }
     );
     if (!r.ok) {
-      return res.status(502).json({ error: 'store_unavailable' });
+      return res.status(502).json({ code: 'store_unavailable' });
     }
     const rows = (await r.json()) || [];
     const count = rows.length;
@@ -65,6 +65,7 @@ export default async function handler(req, res) {
       mine,
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('handler failed:', err);
+    return res.status(500).json({ code: 'server_error' });
   }
 }

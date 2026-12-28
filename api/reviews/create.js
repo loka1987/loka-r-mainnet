@@ -1,3 +1,4 @@
+/* i18n-allow-arabic: review screening list — data, not UI text. */
 // POST /api/reviews/create — one app review per Pi user (upsert by uid).
 // Identity comes from GET /v2/me with the caller's Pi access token (never the body).
 // Moderation is after publication: the review is stored and shown immediately, and an
@@ -33,18 +34,18 @@ function blocked(text) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
+    return res.status(405).json({ code: 'method_not_allowed' });
   }
 
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
   if (!url || !key) {
-    return res.status(503).json({ error: 'store_not_configured' });
+    return res.status(503).json({ code: 'store_not_configured' });
   }
 
   const user = await verifyUser(bearerToken(req));
   if (!user) {
-    return res.status(401).json({ error: 'unauthorized' });
+    return res.status(401).json({ code: 'unauthorized' });
   }
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
@@ -52,13 +53,13 @@ export default async function handler(req, res) {
   const comment = clean(body.comment);
 
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
-    return res.status(400).json({ error: 'invalid_stars' });
+    return res.status(400).json({ code: 'invalid_stars' });
   }
   if (comment.length > MAX_COMMENT) {
-    return res.status(400).json({ error: 'invalid_comment' });
+    return res.status(400).json({ code: 'invalid_comment' });
   }
   if (blocked(comment)) {
-    return res.status(400).json({ error: 'blocked_content' });
+    return res.status(400).json({ code: 'blocked_content' });
   }
 
   const row = {
@@ -80,11 +81,12 @@ export default async function handler(req, res) {
     });
     if (!ins.ok) {
       const detail = (await ins.text().catch(() => '')).slice(0, 300);
-      return res.status(502).json({ error: 'insert_failed', detail });
+      return res.status(502).json({ code: 'insert_failed', detail });
     }
     const created = await ins.json();
     return res.status(200).json({ review: Array.isArray(created) ? created[0] : created });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('handler failed:', err);
+    return res.status(500).json({ code: 'server_error' });
   }
 }
