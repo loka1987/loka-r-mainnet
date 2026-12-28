@@ -118,8 +118,16 @@ async function summary(req, res) {
       return res.status(502).json({ error: 'stats_failed', detail });
     }
     const data = await rpc.json();
+
+    let users = [];
+    const listRes = await fetch(
+      `${env.url}/rest/v1/${P}pi_logins?select=user_name,first_seen,last_seen&order=last_seen.desc&limit=200`,
+      { headers }
+    );
+    if (listRes.ok) users = (await listRes.json()) || [];
+
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({ stats: data, day_start: dayStart });
+    return res.status(200).json({ stats: data, users, day_start: dayStart });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
