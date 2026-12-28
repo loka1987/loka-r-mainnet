@@ -5,7 +5,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LOKA — سوق إلكتروني</title>
-<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+<meta name="description" content="LOKA — سوق إلكتروني: تصفح المنتجات والخدمات وادفع بعملة Pi.">
+<meta property="og:title" content="LOKA — سوق إلكتروني">
+<meta property="og:description" content="تصفح المنتجات والخدمات وادفع بعملة Pi.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://loka-r-mainnet.vercel.app/">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%2354218a'/><text x='32' y='45' font-size='38' font-family='Arial' font-weight='bold' text-anchor='middle' fill='%23f5bd45'>L</text></svg>">
+<script src="https://sdk.minepi.com/pi-sdk.js" defer></script>
 <style>
 :root{--gold:#f5bd45;--purple:#54218a;--bg:#100d1c;--card:#211a32;--muted:#b8aecb}
 *{box-sizing:border-box}
@@ -39,6 +45,11 @@ section{padding:30px 6%}
 #status{color:var(--muted);font-size:14px;margin-top:14px;line-height:1.8;overflow-wrap:anywhere}
 footer{text-align:center;padding:28px;color:var(--muted);border-top:1px solid #382b4d;font-size:13px}
 @media(max-width:600px){header{padding:14px 4%}.hero h1{font-size:30px}section{padding:25px 4%}}
+#loginButton{min-width:132px;white-space:nowrap}
+.order{margin-top:16px;padding:16px;border:1px solid #49385c;border-radius:12px;background:#241b36}
+.order h3{margin:0 0 10px;color:var(--gold);font-size:17px}
+.order-line{font-size:14px;color:#d1c6df;line-height:1.9;overflow-wrap:anywhere}
+.order .primary{width:100%;margin-top:12px}
 </style>
 </head>
 <body>
@@ -76,6 +87,11 @@ footer{text-align:center;padding:28px;color:var(--muted);border-top:1px solid #3
   <h3>الإجمالي: <span class="price" id="total">0 Pi</span></h3>
  <button class="pay" id="payButton" onclick="payWithPi()">الدفع باستخدام Pi</button>
   <div id="status" role="status" aria-live="polite">افتح التطبيق من Pi Browser لتسجيل الدخول.</div>
+  <div id="orderBox" class="order" hidden>
+   <h3>تم الدفع بنجاح</h3>
+   <div id="orderDetails"></div>
+   <button class="primary" onclick="closeOrder()">تم</button>
+  </div>
  </div>
 </section>
 
@@ -92,6 +108,7 @@ footer{text-align:center;padding:28px;color:var(--muted);border-top:1px solid #3
 const PI_SANDBOX = false;
 const API_APPROVE = "/api/pi/approve";
 const API_COMPLETE = "/api/pi/complete";
+const API_INCOMPLETE = "/api/pi/incomplete";
 
 let piUser = null;
 let piAccessToken = null;
@@ -100,14 +117,16 @@ let currentCategory = "All";
 let cart = [];
 let paymentInProgress = false;
 let approvalFailed = false;
+let pendingIncomplete = null;
 
 const products = [
- {id:1,name:"Digital Package",category:"Digital",price:5,icon:"💎",desc:"منتجات رقمية مفيدة"},
- {id:2,name:"Creative Design",category:"Design",price:3,icon:"🎨",desc:"خدمات التصميم الإبداعي"},
- {id:3,name:"Online Services",category:"Services",price:8,icon:"⚡",desc:"خدمات عبر الإنترنت"},
- {id:4,name:"Premium Collection",category:"Other",price:10,icon:"⭐",desc:"مجموعة مميزة"},
- {id:5,name:"Website Template",category:"Digital",price:6,icon:"💻",desc:"قالب موقع إلكتروني"},
- {id:6,name:"Business Support",category:"Services",price:4,icon:"🤝",desc:"دعم الأعمال"}
+ {id:1,name:"حزمة رقمية",category:"Digital",price:5,icon:"💎",desc:"منتجات رقمية مفيدة"},
+ {id:2,name:"تصميم إبداعي",category:"Design",price:3,icon:"🎨",desc:"خدمات التصميم الإبداعي"},
+ {id:3,name:"خدمات أونلاين",category:"Services",price:8,icon:"⚡",desc:"خدمات عبر الإنترنت"},
+ {id:4,name:"مجموعة مميزة",category:"Other",price:10,icon:"⭐",desc:"مجموعة مميزة"},
+ {id:5,name:"قالب موقع",category:"Digital",price:6,icon:"💻",desc:"قالب موقع إلكتروني"},
+ {id:6,name:"دعم الأعمال",category:"Services",price:4,icon:"🤝",desc:"دعم الأعمال"},
+ {id:7,name:"بطاقة تهنئة رقمية",category:"Digital",price:1,icon:"💌",desc:"بطاقة تهنئة بتتولد بالاسم والمناسبة، تتبعت كصورة عالية الجودة"}
 ];
 
 function setStatus(message){
@@ -161,11 +180,35 @@ function filterProducts(category,button){
  renderProducts();
 }
 
+function productById(id){
+ return products.find(p=>p.id===id)||null;
+}
+
+function cartTotal(){
+ return cart.reduce((sum,l)=>{const p=productById(l.id);return p?sum+p.price*l.qty:sum;},0);
+}
+
+function saveCart(){
+ try{localStorage.setItem("loka_cart",JSON.stringify(cart));}catch(e){}
+}
+
+function loadCart(){
+ try{
+  const raw=localStorage.getItem("loka_cart");
+  if(!raw)return;
+  const saved=JSON.parse(raw);
+  if(!Array.isArray(saved))return;
+  cart=saved.filter(l=>l&&productById(l.id)&&Number(l.qty)>0).map(l=>({id:l.id,qty:Math.floor(Number(l.qty))}));
+ }catch(e){}
+}
+
 function addToCart(id){
  if(paymentInProgress)return;
- const product=products.find(p=>p.id===id);
+ const product=productById(id);
  if(!product)return;
- cart.push(product);
+ const line=cart.find(l=>l.id===id);
+ if(line){line.qty+=1;}else{cart.push({id:id,qty:1});}
+ saveCart();
  renderCart();
  setStatus("تمت إضافة المنتج إلى السلة.");
 }
@@ -173,6 +216,7 @@ function addToCart(id){
 function removeItem(index){
  if(paymentInProgress)return;
  cart.splice(index,1);
+ saveCart();
  renderCart();
 }
 
@@ -181,15 +225,20 @@ function renderCart(){
  if(!cart.length){
   area.textContent="السلة فارغة";
  }else{
-  area.innerHTML=cart.map((p,i)=>`
+  area.innerHTML=cart.map((l,i)=>{
+   const p=productById(l.id);
+   if(!p)return "";
+   return `
    <div class="cart-line">
-    <span>${escapeHTML(p.name)} — ${p.price} Pi</span>
+    <span>${escapeHTML(p.name)} × ${l.qty} — ${(p.price*l.qty).toFixed(2)} Pi</span>
     <button class="remove" onclick="removeItem(${i})">حذف</button>
    </div>
-  `).join("");
+  `;
+  }).join("");
  }
- const total=cart.reduce((sum,p)=>sum+p.price,0);
+ const total=cartTotal();
  document.getElementById("total").textContent=total.toFixed(2)+" Pi";
+ document.getElementById("payButton").disabled=(total<=0);
 }
 
 async function loginPi(){
@@ -198,7 +247,7 @@ async function loginPi(){
   return;
  }
  const button=document.getElementById("loginButton");
- button.disabled=true;button.textContent="جارٍ تسجيل الدخول...";const authTimer=setTimeout(()=>{if(piUser)return;const b=document.getElementById("loginButton");b.disabled=false;b.textContent="تسجيل الدخول بـ Pi";document.getElementById("status").innerHTML=`افتح اللينك من جوه Pi Browser — <a href="https://loka.pinet.com" style="color:#f5bd45">loka.pinet.com</a>`;},8000);
+ button.disabled=true;button.textContent="جارٍ تسجيل الدخول...";const authTimer=setTimeout(()=>{if(piUser)return;const b=document.getElementById("loginButton");b.disabled=false;b.textContent="تسجيل الدخول بـ Pi";document.getElementById("status").innerHTML=`<div>افتح اللينك من جوه Pi Browser</div><div><a href="https://loka.pinet.com" style="color:#f5bd45">loka.pinet.com</a></div>`;},8000);
  try{
   const auth=await window.Pi.authenticate(
    ["username","payments"],
@@ -211,6 +260,7 @@ async function loginPi(){
   piAccessToken=auth.accessToken;
   button.textContent="مرحباً "+piUser.username;clearTimeout(authTimer);
   setStatus("تم تسجيل الدخول بحساب Pi بنجاح.");
+  resolveIncomplete();
  }catch(error){
   console.error("Pi login:",error);
   button.textContent="تسجيل الدخول بـ Pi";clearTimeout(authTimer);setStatus("فشل تسجيل الدخول: "+error.message);
@@ -221,7 +271,22 @@ async function loginPi(){
 
 function onIncompletePaymentFound(payment){
  console.warn("Incomplete Pi payment:",payment);
- setStatus("يوجد دفع سابق غير مكتمل. لا تبدأ دفعاً جديداً قبل مراجعة العملية السابقة.");
+ pendingIncomplete=(payment&&payment.identifier)?payment.identifier:null;
+ setStatus("يوجد دفع سابق غير مكتمل، هيتم مراجعته بعد تسجيل الدخول.");
+}
+
+async function resolveIncomplete(){
+ if(!pendingIncomplete||!piAccessToken)return;
+ const id=pendingIncomplete;
+ pendingIncomplete=null;
+ try{
+  const r=await sendToBackend(API_INCOMPLETE,{paymentId:id});
+  if(r&&r.resolved)setStatus("تمت مراجعة الدفع السابق.");
+  else setStatus("الدفع السابق محتاج مراجعة.");
+ }catch(error){
+  console.error("Incomplete payment:",error);
+  setStatus("تعذرت مراجعة الدفع السابق: "+error.message);
+ }
 }
 
 async function sendToBackend(endpoint,payload){
@@ -250,9 +315,26 @@ function setPaymentButton(disabled,label){
  button.textContent=label;
 }
 
+function showOrder(paymentId,txid,total,items){
+ const box=document.getElementById("orderBox");
+ const det=document.getElementById("orderDetails");
+ const lines=(items||[]).map(l=>{const p=productById(l.id);return p?(escapeHTML(p.name)+" × "+l.qty):"";}).filter(Boolean);
+ det.innerHTML=`
+  <div class="order-line">المنتجات: ${lines.join("، ")}</div>
+  <div class="order-line">المبلغ: ${Number(total).toFixed(2)} Pi</div>
+  <div class="order-line">رقم العملية: ${escapeHTML(String(txid||""))}</div>
+  <div class="order-line">رقم الدفع: ${escapeHTML(String(paymentId||""))}</div>
+ `;
+ box.hidden=false;
+}
+
+function closeOrder(){
+ document.getElementById("orderBox").hidden=true;
+}
+
 async function payWithPi(){
  if(paymentInProgress)return;
- if(!cart.length){
+ if(cartTotal()<=0){
   setStatus("السلة فارغة.");
   return;
  }
@@ -265,7 +347,7 @@ async function payWithPi(){
   return;
  }
 
- const total=cart.reduce((sum,p)=>sum+p.price,0);
+ const total=cartTotal();
  if(!Number.isFinite(total)||total<=0){
   setStatus("قيمة الدفع غير صحيحة.");
   return;
@@ -275,7 +357,7 @@ async function payWithPi(){
  approvalFailed=false;
  setPaymentButton(true,"جارٍ تجهيز الدفع...");
  const order={
-  products:cart.map(p=>({id:p.id,name:p.name,price:p.price})),
+  products:cart.map(l=>({id:l.id,qty:l.qty})),
   total:total,
   username:piUser.username,
   network:"mainnet"
@@ -312,7 +394,9 @@ async function payWithPi(){
      if(result.completed!==true){
       throw new Error("السيرفر لم يؤكد اكتمال الدفع.");
      }
+     showOrder(paymentId,txid,total,order.products);
      cart=[];
+     saveCart();
      renderCart();
      setStatus("تم تأكيد الدفع بنجاح.");
     }catch(error){
@@ -347,10 +431,12 @@ async function payWithPi(){
  }
 }
 
+loadCart();
 renderProducts();
 renderCart();
-initPi().then(()=>loginPi());
+if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){initPi().then(()=>loginPi());});}else{initPi().then(()=>loginPi());}
 </script>
 </body>
 </html>
+
 
