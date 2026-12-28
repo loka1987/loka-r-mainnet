@@ -5,6 +5,8 @@
 
 import { verifyUser } from './pi/approve.js';
 
+const P = process.env.SUPABASE_TABLE_PREFIX || '';
+
 function clean(value, max) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
 }
