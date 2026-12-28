@@ -74,7 +74,7 @@ footer{text-align:center;padding:28px;color:var(--muted);border-top:1px solid #3
  <div class="cart">
   <div id="cartItems">السلة فارغة</div>
   <h3>الإجمالي: <span class="price" id="total">0 Pi</span></h3>
-<button class="pay" id="payButton" onclick="payWithPi()">الدفع باستخدام Pi</button>
+ <button class="pay" id="payButton" onclick="payWithPi()">الدفع باستخدام Pi</button>
   <div id="status" role="status" aria-live="polite">افتح التطبيق من Pi Browser لتسجيل الدخول.</div>
  </div>
 </section>
@@ -198,7 +198,7 @@ async function loginPi(){
   return;
  }
  const button=document.getElementById("loginButton");
- button.disabled=true;button.textContent="جارٍ تسجيل الدخول...";
+ button.disabled=true;button.textContent="جارٍ تسجيل الدخول...";const authTimer=setTimeout(()=>{if(piUser)return;const b=document.getElementById("loginButton");b.disabled=false;b.textContent="تسجيل الدخول بـ Pi";document.getElementById("status").innerHTML=`افتح اللينك من جوه Pi Browser — <a href="https://loka.pinet.com" style="color:#f5bd45">loka.pinet.com</a>`;},8000);
  try{
   const auth=await window.Pi.authenticate(
    ["username","payments"],
@@ -209,11 +209,11 @@ async function loginPi(){
   }
   piUser=auth.user;
   piAccessToken=auth.accessToken;
-  button.textContent="مرحباً "+piUser.username;
+  button.textContent="مرحباً "+piUser.username;clearTimeout(authTimer);
   setStatus("تم تسجيل الدخول بحساب Pi بنجاح.");
  }catch(error){
   console.error("Pi login:",error);
-  button.textContent="تسجيل الدخول بـ Pi";setStatus("فشل تسجيل الدخول: "+error.message);
+  button.textContent="تسجيل الدخول بـ Pi";clearTimeout(authTimer);setStatus("فشل تسجيل الدخول: "+error.message);
  }finally{
   if(!piUser)button.disabled=false;
  }
@@ -353,3 +353,4 @@ initPi().then(()=>loginPi());
 </script>
 </body>
 </html>
+
