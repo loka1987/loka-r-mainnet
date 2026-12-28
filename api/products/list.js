@@ -1,4 +1,4 @@
-// GET /api/products/list — public product list for the storefront.
+// GET /api/products/list — public product list for the storefront, with ratings.
 // Reads only active products; the service key never reaches the browser.
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -9,17 +9,46 @@ export default async function handler(req, res) {
   if (!url || !key) {
     return res.status(503).json({ error: 'store_not_configured' });
   }
+  const headers = { apikey: key, Authorization: `Bearer ${key}` };
   try {
     const r = await fetch(
-      `${url}/rest/v1/products?select=id,seller_name,name,description,price,category,image_url,created_at&status=eq.active&order=created_at.desc&limit=200`,
-      { headers: { apikey: key, Authorization: `Bearer ${key}` } }
+      `${url}/rest/v1/products?select=id,seller_name,name,description,details,price,category,image_url,created_at&status=eq.active&order=created_at.desc&limit=200`,
+      { headers }
     );
     if (!r.ok) {
       return res.status(502).json({ error: 'store_unavailable' });
     }
-    const rows = await r.json();
-    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
-    return res.status(200).json({ products: rows });
+    const rows = (await r.json()) || [];
+    const ids = rows.map((p) => Number(p.id)).filter((n) => Number.isFinite(n));
+
+    const ratings = {};
+    if (ids.length) {
+      const rr = await fetch(
+        `${url}/rest/v1/product_reviews?select=product_id,stars&status=eq.active&product_id=in.(${ids.join(',')})&limit=2000`,
+        { headers }
+      );
+      if (rr.ok) {
+        const revs = (await rr.json()) || [];
+        for (const rev of revs) {
+          const pid = Number(rev.product_id);
+          if (!ratings[pid]) ratings[pid] = { sum: 0, count: 0 };
+          ratings[pid].sum += Number(rev.stars) || 0;
+          ratings[pid].count += 1;
+        }
+      }
+    }
+
+    const products = rows.map((p) => {
+      const agg = ratings[Number(p.id)];
+      return {
+        ...p,
+        rating_avg: agg ? Math.round((agg.sum / agg.count) * 10) / 10 : 0,
+        rating_count: agg ? agg.count : 0,
+      };
+    });
+
+    res.setHeader('Cache-Control', 'public, max-age=20, s-maxage=30');
+    return res.status(200).json({ products });
   } catch (err) {
     return res.status(502).json({ error: 'store_unavailable' });
   }
