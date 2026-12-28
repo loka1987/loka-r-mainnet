@@ -68,20 +68,44 @@ async function login(req, res) {
   return res.status(204).end();
 }
 
+async function readSetting(env, key) {
+  const r = await fetch(`${env.url}/rest/v1/app_settings?select=value&key=eq.${encodeURIComponent(key)}&limit=1`, {
+    headers: { apikey: env.key, Authorization: `Bearer ${env.key}` },
+  });
+  if (!r.ok) return '';
+  const rows = await r.json();
+  return Array.isArray(rows) && rows[0] ? String(rows[0].value || '') : '';
+}
+
 async function summary(req, res) {
   const env = storeEnv();
   if (!env) return res.status(503).json({ error: 'store_not_configured' });
 
-  const token = String(req.headers['x-stats-token'] || (req.query && req.query.k) || '').trim();
-  if (!token) return res.status(401).json({ error: 'unauthorized' });
-
   const headers = { apikey: env.key, Authorization: `Bearer ${env.key}` };
   try {
-    const settingsRes = await fetch(`${env.url}/rest/v1/app_settings?select=value&key=eq.stats_token&limit=1`, { headers });
-    if (!settingsRes.ok) return res.status(502).json({ error: 'store_unavailable' });
-    const rows = await settingsRes.json();
-    const expected = Array.isArray(rows) && rows[0] ? String(rows[0].value || '') : '';
-    if (!expected || token !== expected) return res.status(401).json({ error: 'unauthorized' });
+    // Layer 1: a signed-in Pi user whose username is on the allow list.
+    const allowedRaw = await readSetting(env, 'stats_username');
+    const allowed = allowedRaw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+    let allowedByUser = false;
+    const bearer = bearerToken(req);
+    if (bearer && allowed.length) {
+      const user = await verifyUser(bearer);
+      const who = user && user.username ? String(user.username).trim().toLowerCase() : '';
+      allowedByUser = !!who && allowed.includes(who);
+    }
+
+    // Layer 2: the private stats token, so the page also opens from a normal browser.
+    const token = String(req.headers['x-stats-token'] || (req.query && req.query.k) || '').trim();
+    let allowedByToken = false;
+    if (token) {
+      const expected = await readSetting(env, 'stats_token');
+      allowedByToken = !!expected && token === expected;
+    }
+
+    if (!allowedByUser && !allowedByToken) {
+      return res.status(404).json({ error: 'not_found' });
+    }
 
     const dayStart = cairoDayStart();
     const rpc = await fetch(`${env.url}/rest/v1/rpc/stats_summary`, {
