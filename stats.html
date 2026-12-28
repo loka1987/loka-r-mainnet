@@ -51,7 +51,7 @@ async function load(){
  if(!token){ status.textContent="محتاج توكن المراجعة."; return; }
  status.textContent="جارٍ التحميل...";
  try{
-  const response=await fetch("/api/stats/summary?k="+encodeURIComponent(token),{headers:{"x-stats-token":token}});
+  const response=await fetch("/api/stats?op=summary&k="+encodeURIComponent(token),{headers:{"x-stats-token":token}});
   const data=await response.json().catch(()=>({}));
   if(!response.ok){
    status.textContent=response.status===401?"التوكن غلط.":("خطأ: "+(data.error||response.status));

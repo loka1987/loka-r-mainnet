@@ -120,9 +120,9 @@ function trackVisit(){
   if(!vid){ vid=Date.now().toString(36)+Math.random().toString(36).slice(2,10); localStorage.setItem("loka_vid",vid); }
   const payload=JSON.stringify({path:location.pathname,visitorId:vid});
   if(navigator.sendBeacon){
-   navigator.sendBeacon("/api/stats/hit",new Blob([payload],{type:"application/json"}));
+   navigator.sendBeacon("/api/stats?op=hit",new Blob([payload],{type:"application/json"}));
   }else{
-   fetch("/api/stats/hit",{method:"POST",headers:{"Content-Type":"application/json"},body:payload,keepalive:true}).catch(function(){});
+   fetch("/api/stats?op=hit",{method:"POST",headers:{"Content-Type":"application/json"},body:payload,keepalive:true}).catch(function(){});
   }
  }catch(e){}
 }
@@ -130,7 +130,7 @@ function trackVisit(){
 function trackLogin(){
  try{
   if(!piAccessToken)return;
-  fetch("/api/stats/login",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+piAccessToken},body:"{}"}).catch(function(){});
+  fetch("/api/stats?op=login",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+piAccessToken},body:"{}"}).catch(function(){});
  }catch(e){}
 }
 
