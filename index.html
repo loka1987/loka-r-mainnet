@@ -50,13 +50,20 @@ footer{text-align:center;padding:28px;color:var(--muted);border-top:1px solid #3
 .order h3{margin:0 0 10px;color:var(--gold);font-size:17px}
 .order-line{font-size:14px;color:#d1c6df;line-height:1.9;overflow-wrap:anywhere}
 .order .primary{width:100%;margin-top:12px}
+.product-img{width:100%;height:100%;object-fit:cover;display:block}
+.product-art{overflow:hidden}
+.empty{color:var(--muted);font-size:14px}
+.sell-link{color:var(--gold);font-size:14px;text-decoration:none;white-space:nowrap;margin-inline-end:10px}
 </style>
 </head>
 <body>
 
 <header>
  <div class="logo">LOKA</div>
- <button class="login" id="loginButton" onclick="loginPi()">تسجيل الدخول بـ Pi</button>
+ <div style="display:flex;gap:10px;align-items:center">
+  <a class="sell-link" href="/sell">بيع منتج</a>
+  <button class="login" id="loginButton" onclick="loginPi()">تسجيل الدخول بـ Pi</button>
+ </div>
 </header>
 
 <div class="hero">
@@ -119,16 +126,28 @@ let paymentInProgress = false;
 let approvalFailed = false;
 let pendingIncomplete = null;
 
-const products = [
- {id:1,name:"حزمة رقمية",category:"Digital",price:5,icon:"💎",desc:"منتجات رقمية مفيدة"},
- {id:2,name:"تصميم إبداعي",category:"Design",price:3,icon:"🎨",desc:"خدمات التصميم الإبداعي"},
- {id:3,name:"خدمات أونلاين",category:"Services",price:8,icon:"⚡",desc:"خدمات عبر الإنترنت"},
- {id:4,name:"مجموعة مميزة",category:"Other",price:10,icon:"⭐",desc:"مجموعة مميزة"},
- {id:5,name:"قالب موقع",category:"Digital",price:6,icon:"💻",desc:"قالب موقع إلكتروني"},
- {id:6,name:"دعم الأعمال",category:"Services",price:4,icon:"🤝",desc:"دعم الأعمال"},
- {id:7,name:"بطاقة تهنئة رقمية",category:"Digital",price:1,icon:"💌",desc:"بطاقة تهنئة بتتولد بالاسم والمناسبة، تتبعت كصورة عالية الجودة"}
-];
+let products = [];
+let productsLoaded = false;
 
+async function loadProducts(){
+ try{
+  const response=await fetch("/api/products/list");
+  const data=await response.json().catch(()=>({}));
+  const rows=Array.isArray(data.products)?data.products:[];
+  products=rows.map(p=>({
+   id:Number(p.id),
+   name:p.name,
+   desc:p.description||"",
+   price:Number(p.price),
+   category:p.category,
+   image_url:p.image_url||null
+  }));
+ }catch(error){
+  console.error("Products load:",error);
+  products=[];
+ }
+ productsLoaded=true;
+}
 function setStatus(message){
  document.getElementById("status").textContent=message;
 }
@@ -154,9 +173,13 @@ function renderProducts(){
   (currentCategory==="All"||p.category===currentCategory)&&
   (p.name.toLowerCase().includes(query)||p.desc.toLowerCase().includes(query))
  );
+ if(!shown.length){
+  document.getElementById("products").innerHTML=`<p class="empty">${productsLoaded?"مفيش منتجات في القسم ده.":"جارٍ تحميل المنتجات..."}</p>`;
+  return;
+ }
  document.getElementById("products").innerHTML=shown.map(p=>`
   <article class="product">
-   <div class="product-art">${p.icon}</div>
+   <div class="product-art">${p.image_url?`<img class="product-img" src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:"🛍️"}</div>
    <div class="product-info">
     <h3>${escapeHTML(p.name)}</h3>
     <p>${escapeHTML(p.desc)}</p>
@@ -434,6 +457,7 @@ async function payWithPi(){
 loadCart();
 renderProducts();
 renderCart();
+loadProducts().then(()=>{renderProducts();renderCart();});
 if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){initPi().then(()=>loginPi());});}else{initPi().then(()=>loginPi());}
 </script>
 </body>
