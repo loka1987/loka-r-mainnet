@@ -1,4 +1,5 @@
-// POST /api/reviews/hide — hide or restore an app review (daily review).
+// POST /api/reviews/hide — hide or restore a review (daily review).
+// target: "app" (default) hides an app review; "product" hides a product review.
 // Same admin token as the product review: a row in app_settings, not an env var.
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -26,15 +27,17 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
     const id = Number(body.id);
     const status = body.status === 'active' ? 'active' : 'hidden';
+    const target = body.target === 'product' ? 'product' : 'app';
     if (!id) return res.status(400).json({ error: 'invalid_id' });
+    const table = target === 'product' ? 'product_reviews' : 'app_reviews';
 
-    const r = await fetch(`${url}/rest/v1/app_reviews?id=eq.${id}`, {
+    const r = await fetch(`${url}/rest/v1/${table}?id=eq.${id}`, {
       method: 'PATCH',
       headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify({ status, updated_at: new Date().toISOString() }),
     });
     if (!r.ok) return res.status(502).json({ error: 'update_failed' });
-    return res.status(200).json({ updated: true, id, status });
+    return res.status(200).json({ updated: true, id, status, target });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

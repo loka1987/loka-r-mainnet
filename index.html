@@ -54,6 +54,10 @@ footer{text-align:center;padding:28px;color:var(--muted);border-top:1px solid #3
 .product-art{overflow:hidden}
 .empty{color:var(--muted);font-size:14px}
 .sell-link{color:var(--gold);font-size:14px;text-decoration:none;white-space:nowrap;margin-inline-end:10px}
+.product-link{display:block;text-decoration:none}
+.product-name{color:#fff;text-decoration:none}
+.rating-mini{color:var(--muted);font-size:13px;margin:4px 0}
+.rating-mini .stars{color:var(--gold);letter-spacing:1px}
 .rating-bar{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 6%;background:#19122a;border-bottom:1px solid #38294d;font-size:14px;color:#d1c6df}
 .rating-bar .avg{color:var(--gold);font-weight:bold;font-size:18px}
 .rating-bar .stars{color:var(--gold);letter-spacing:2px}
@@ -188,7 +192,9 @@ async function loadProducts(){
    desc:p.description||"",
    price:Number(p.price),
    category:p.category,
-   image_url:p.image_url||null
+   image_url:p.image_url||null,
+   rating_avg:Number(p.rating_avg)||0,
+   rating_count:Number(p.rating_count)||0
   }));
  }catch(error){
   console.error("Products load:",error);
@@ -305,10 +311,13 @@ function renderProducts(){
  }
  document.getElementById("products").innerHTML=shown.map(p=>`
   <article class="product">
-   <div class="product-art">${p.image_url?`<img class="product-img" src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:"🛍️"}</div>
+   <a class="product-link" href="/product?id=${p.id}" aria-label="${escapeHTML(p.name)}">
+    <div class="product-art">${p.image_url?`<img class="product-img" src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}" loading="lazy">`:"🛍️"}</div>
+   </a>
    <div class="product-info">
-    <h3>${escapeHTML(p.name)}</h3>
+    <h3><a class="product-name" href="/product?id=${p.id}">${escapeHTML(p.name)}</a></h3>
     <p>${escapeHTML(p.desc)}</p>
+    ${p.rating_count?`<div class="rating-mini"><span class="stars">${starsText(p.rating_avg)}</span> ${p.rating_avg} · ${p.rating_count} تقييم</div>`:""}
     <div class="price">${p.price} Pi</div>
     <button class="add" onclick="addToCart(${p.id})">أضف للسلة</button>
    </div>

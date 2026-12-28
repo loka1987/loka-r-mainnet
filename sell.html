@@ -46,7 +46,9 @@ footer{text-align:center;padding:28px;color:var(--muted);font-size:13px;border-t
   <label for="name">اسم المنتج</label>
   <input id="name" maxlength="80" required placeholder="مثال: تصميم شعار">
   <label for="description">الوصف</label>
-  <textarea id="description" maxlength="500" required placeholder="اكتب اللي المشتري بياخده بالظبط"></textarea>
+  <textarea id="description" maxlength="800" required placeholder="اكتب اللي المشتري بياخده بالظبط، وليه يشتريه منك"></textarea>
+  <label for="details">تفاصيل (اختياري)</label>
+  <input id="details" maxlength="200" placeholder="مثال: المقاس، الصيغة، مدة التسليم">
   <label for="price">السعر بالـPi</label>
   <input id="price" type="number" min="0.01" max="1000" step="0.01" required placeholder="1">
   <label for="category">القسم</label>
@@ -56,8 +58,8 @@ footer{text-align:center;padding:28px;color:var(--muted);font-size:13px;border-t
    <option value="Design">تصميم</option>
    <option value="Other">أخرى</option>
   </select>
-  <label for="image">صورة (اختياري)</label>
-  <input id="image" type="file" accept="image/png,image/jpeg,image/webp">
+  <label for="image">صورة المنتج (مطلوبة)</label>
+  <input id="image" type="file" accept="image/png,image/jpeg,image/webp" required>
   <img id="preview" alt="معاينة الصورة">
   <button class="submit" id="submitButton" type="submit" disabled>انشر المنتج</button>
   <div id="status" role="status" aria-live="polite">افتح الصفحة من جوه Pi Browser عشان تسجل الدخول.</div>
@@ -167,7 +169,9 @@ document.getElementById("image").addEventListener("change", async (event) => {
 
 const ERRORS = {
   invalid_name: "اسم المنتج لازم يكون بين ٣ و٨٠ حرف.",
-  invalid_description: "الوصف لازم يكون بين ١٠ و٥٠٠ حرف.",
+  invalid_description: "الوصف لازم يكون بين ٢٠ و٨٠٠ حرف.",
+  invalid_details: "التفاصيل طويلة، خليها أقل من ٢٠٠ حرف.",
+  image_required: "لازم ترفع صورة للمنتج.",
   invalid_category: "اختار قسم صحيح.",
   invalid_price: "السعر لازم يكون بين 0.01 و1000 Pi.",
   blocked_content: "المحتوى ده مش مسموح في المتجر.",
@@ -192,6 +196,7 @@ async function submitProduct(event) {
   const payload = {
     name: document.getElementById("name").value,
     description: document.getElementById("description").value,
+    details: document.getElementById("details").value,
     price: Number(document.getElementById("price").value),
     category: document.getElementById("category").value,
     image: imageData

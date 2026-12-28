@@ -50,15 +50,18 @@ export default async function handler(req, res) {
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
   const name = clean(body.name);
   const description = clean(body.description);
+  const details = clean(body.details);
   const category = clean(body.category);
   const price = Number(body.price);
   const image = typeof body.image === 'string' ? body.image : '';
 
   if (name.length < 3 || name.length > 80) return res.status(400).json({ error: 'invalid_name' });
-  if (description.length < 10 || description.length > 500) return res.status(400).json({ error: 'invalid_description' });
+  if (description.length < 20 || description.length > 800) return res.status(400).json({ error: 'invalid_description' });
+  if (details.length > 200) return res.status(400).json({ error: 'invalid_details' });
+  if (!image) return res.status(400).json({ error: 'image_required' });
   if (!CATEGORIES.includes(category)) return res.status(400).json({ error: 'invalid_category' });
   if (!Number.isFinite(price) || price < 0.01 || price > 1000) return res.status(400).json({ error: 'invalid_price' });
-  if (blocked(name + ' ' + description)) return res.status(400).json({ error: 'blocked_content' });
+  if (blocked(name + ' ' + description + ' ' + details)) return res.status(400).json({ error: 'blocked_content' });
 
   const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
 
@@ -99,6 +102,7 @@ export default async function handler(req, res) {
       seller_name: user.username || user.uid,
       name,
       description,
+      details: details || null,
       price: Math.round(price * 100) / 100,
       category,
       image_url: imageUrl,
