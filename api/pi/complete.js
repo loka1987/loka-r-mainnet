@@ -2,10 +2,10 @@
 // Route: POST /api/pi/complete
 // Env:
 //   PI_SECRET_KEY (the Mainnet app's Server API Key from the Pi Developer Portal)
-//   SUPABASE_URL (e.g. https://valmvuperfpsftqoptbp.supabase.co)
+//   SUPABASE_URL (e.g. https://mrqjbgwxtwnlfrluoloz.supabase.co)
 //   SUPABASE_SERVICE_ROLE_KEY (preferred, server-only — never put in frontend code)
-//     — if it is not set, SUPABASE_ANON_KEY is used as a fallback, but only if the
-//     payments / user_profiles RLS policies allow anon INSERT.
+//     — if it is not set, SUPABASE_ANON_KEY is used as a fallback.
+// The only thing this function records is the order rows in public.orders.
 //
 // Per Pi docs (pi-sdk-docs/platform/Payments): Server-Side Completion needs the txid.
 // The user is identified by GET /v2/me with the caller's access token — never by
@@ -101,58 +101,6 @@ async function recordOrder({ payment, user, items, amount }) {
   return { ok: r.ok, status: r.status };
 }
 
-async function recordInSupabase({ username, amount, plan, paymentId, txid, status }) {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
-  if (!url || !key) return { skipped: true, reason: 'Supabase env vars not configured' };
-
-  const headers = {
-    apikey: key,
-    Authorization: `Bearer ${key}`,
-    'Content-Type': 'application/json',
-    Prefer: 'return=minimal',
-  };
-
-  const paymentRow = { username, amount, payment_id: paymentId, status, txid };
-  let r = await fetch(`${url}/rest/v1/payments`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(paymentRow),
-  });
-  if (!r.ok) {
-    const errText = await r.text().catch(() => '');
-    if (errText.includes('txid')) {
-      delete paymentRow.txid;
-      r = await fetch(`${url}/rest/v1/payments`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(paymentRow),
-      });
-    }
-    if (!r.ok) {
-      return { skipped: false, ok: false, table: 'payments', status: r.status, detail: errText.slice(0, 300) };
-    }
-  }
-
-  const expiry = new Date();
-  expiry.setDate(expiry.getDate() + 30);
-  const profileRow = {
-    username,
-    plan_type: plan || 'standard',
-    subscription_expiry: expiry.toISOString(),
-  };
-  const p = await fetch(`${url}/rest/v1/user_profiles?on_conflict=username`, {
-    method: 'POST',
-    headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify(profileRow),
-  });
-  if (!p.ok) {
-    return { skipped: false, ok: false, table: 'user_profiles', status: p.status, detail: (await p.text().catch(() => '')).slice(0, 300) };
-  }
-
-  return { skipped: false, ok: true };
-}
-
 export async function grantForPayment(payment, user) {
   const expected = await expectedAmount(payment && payment.metadata);
   const amount = Number(payment && payment.amount);
@@ -170,16 +118,7 @@ export async function grantForPayment(payment, user) {
   const username = (user && user.username) || (user && user.uid) || null;
   const items = payment.metadata.products;
   const order = await recordOrder({ payment, user, items, amount }).catch((e) => ({ skipped: false, detail: e.message }));
-  const recording = await recordInSupabase({
-    username,
-    amount,
-    plan: 'standard',
-    paymentId: payment.identifier,
-    txid: payment.transaction && payment.transaction.txid,
-    status: 'Success',
-  }).catch((e) => ({ skipped: false, ok: false, detail: e.message }));
-
-  return { granted: true, amount, expected, products, username, recording, order };
+  return { granted: true, amount, expected, products, username, order };
 }
 
 export default async function handler(req, res) {
@@ -242,7 +181,7 @@ export default async function handler(req, res) {
       expected: result.expected,
       products: result.products,
       username: result.username || null,
-      recording: result.recording || null,
+      order: result.order || null,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
