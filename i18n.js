@@ -60,6 +60,7 @@
       "search.ph": "ابحث عن منتج...",
       "products.loading": "جارٍ تحميل المنتجات...",
       "products.empty": "مفيش منتجات في القسم ده.",
+      "products.noSearch": "مفيش منتجات مطابقة لبحثك.",
 
       "product.loading": "جارٍ تحميل المنتج...",
       "product.notFound": "المنتج غير موجود.",
@@ -117,6 +118,7 @@
       "pay.notApproved": "لم ينجح اعتماد العملية. لا يمكن تأكيدها من التطبيق.",
       "pay.confirming": "جارٍ تأكيد العملية...",
       "pay.notConfirmed": "السيرفر لم يؤكد اكتمال الدفع.",
+      "pay.grantFailed": "الدفع تم بس الطلب ما اتسجلش. ابعتلنا رقم العملية ده: {id}",
       "pay.confirmed": "تم تأكيد الدفع بنجاح.",
       "pay.confirmFailed": "تعذر تأكيد الدفع على السيرفر: {msg}. احتفظ ببيانات العملية ولا تكرر الدفع.",
       "pay.cancelled": "تم إلغاء عملية الدفع.",
@@ -295,6 +297,7 @@
       "search.ph": "Search products...",
       "products.loading": "Loading products...",
       "products.empty": "No products in this category.",
+      "products.noSearch": "No products match your search.",
 
       "product.loading": "Loading the product...",
       "product.notFound": "Product not found.",
@@ -352,6 +355,7 @@
       "pay.notApproved": "The payment was not approved, so it cannot be confirmed from the app.",
       "pay.confirming": "Confirming the payment...",
       "pay.notConfirmed": "The server did not confirm the payment.",
+      "pay.grantFailed": "The payment went through but the order was not recorded. Send us this payment id: {id}",
       "pay.confirmed": "Payment confirmed.",
       "pay.confirmFailed": "Could not confirm the payment on the server: {msg}. Keep the payment details and do not pay again.",
       "pay.cancelled": "The payment was cancelled.",
