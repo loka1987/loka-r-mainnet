@@ -97,6 +97,7 @@
   }
 
   document.addEventListener("click", function (ev) {
+    if (!CLIENT_ID) return; /* no client id here: leave the page's own login alone */
     var el = signInControl(ev.target);
     if (!el || inPiBrowser()) return;
     ev.preventDefault();
