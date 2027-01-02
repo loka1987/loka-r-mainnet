@@ -140,6 +140,23 @@ function toggleDelivery(i,button){
 
 window.LokaPage={ onLang:function(){ if(lastOrders) render(lastOrders); if(signedOutPrompt) showSignIn(); } };
 
+function isSandbox(){ return window.LOKA_NETWORK === "testnet"; }
+
+function lokaEnsureSandbox(){
+ /* The Pi SDK decides sandbox mode from ?sandbox=true or the Pi Browser ancestor
+    origin, not from init({sandbox}). A testnet app opened by URL needs the flag once. */
+ try{
+  if(!isSandbox()) return false;
+  if(new URLSearchParams(location.search).get("sandbox")==="true") return false;
+  if(sessionStorage.getItem("loka_sandbox_redirect")==="1") return false;
+  sessionStorage.setItem("loka_sandbox_redirect","1");
+  const url=new URL(location.href);
+  url.searchParams.set("sandbox","true");
+  location.replace(url.toString());
+  return true;
+ }catch(e){ console.error("sandbox flag:",e); return false; }
+}
+
 function setSignInButton(visible){
  const b=document.getElementById("signInBtn");
  if(b) b.hidden=!visible;
@@ -148,12 +165,13 @@ function setSignInButton(visible){
 /* This page used to tell the visitor to sign in and give them nothing to press.
    Now it asks Pi for a session itself and saves it for the next visit. */
 async function piLogin(){
+ if(lokaEnsureSandbox()) return null;
  const button=document.getElementById("signInBtn");
  if(button) button.disabled=true;
  setStatus(Loka.t("purchases.signingIn"));
  try{
   if(!window.Pi) throw new Error("no sdk");
-  await window.Pi.init({version:"2.0"});
+  await window.Pi.init({version:"2.0",sandbox:isSandbox()});
   const auth=await window.Pi.authenticate(["username"],function(){});
   if(!auth||!auth.accessToken) throw new Error("no token");
   try{
