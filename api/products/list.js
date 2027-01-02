@@ -3,6 +3,9 @@
 import { verifyUser } from '../pi/approve.js';
 import { isOwner } from '../../lib/owner.js';
 import { isLuckCategory, luckPair, loadLuckMessages } from '../../lib/luck.js';
+/* Classified ads live in lib/ads.js and answer here, so the deployment keeps its
+   twelve serverless functions. */
+import { handleAds } from '../../lib/ads.js';
 
 const FEE_PERCENT = 10; // the platform's share of every sale
 
@@ -74,10 +77,13 @@ async function sellerOrders(req, res) {
       }
     }
 
+    /* Only a paid order is money. A pending one is listed, but it is not counted
+       into the sales total, so the page never shows uncollected money as earned. */
+    const PAID_STATUSES = new Set(['paid', 'paid_held', 'delivered', 'released']);
     let gross = 0;
     const orders = rows.map((o) => {
       const amount = money(o.amount != null ? o.amount : o.total_amount);
-      gross += amount;
+      if (PAID_STATUSES.has(String(o.status || ''))) gross += amount;
       return {
         id: o.id,
         payment_id: o.payment_id,
@@ -238,6 +244,8 @@ async function confirmReceipt(req, res) {
 }
 
 export default async function handler(req, res) {
+  /* ads-list / ads-create / ads-sold / ads-report are answered here and return true. */
+  if (await handleAds(req, res)) return;
   const op = String((req.query && req.query.op) || '').toLowerCase();
   if (op === 'orders') return sellerOrders(req, res);
   if (op === 'owner') return whoAmI(req, res);
